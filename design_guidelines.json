@@ -1,0 +1,173 @@
+{
+  "identity": {
+    "name": "NAPLAN Maths Year 7",
+    "tone": "Energetic, Encouraging, Neo-Pop",
+    "audience": "Year 7 Students (12-13 years old)",
+    "aesthetic": "Neo-Brutalist Lite",
+    "core_philosophy": "Maths is a game, not a chore. High contrast, big type, instant feedback."
+  },
+  "typography": {
+    "font_imports": [
+      "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Outfit:wght@400;500;700;900&display=swap"
+    ],
+    "family": {
+      "heading": "Space Grotesk, sans-serif",
+      "body": "Outfit, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-5xl md:text-7xl font-bold tracking-tight",
+      "h2": "text-4xl md:text-5xl font-bold tracking-tight",
+      "h3": "text-2xl md:text-3xl font-bold",
+      "body_lg": "text-lg md:text-xl leading-relaxed",
+      "body": "text-base leading-relaxed",
+      "label": "text-sm font-bold uppercase tracking-widest"
+    }
+  },
+  "colors": {
+    "theme": "light",
+    "palette": {
+      "primary": {
+        "DEFAULT": "#4f46e5",
+        "foreground": "#ffffff",
+        "description": "Electric Indigo - Primary Actions"
+      },
+      "secondary": {
+        "DEFAULT": "#a5b4fc",
+        "foreground": "#000000",
+        "description": "Soft Indigo - Secondary Elements"
+      },
+      "accent": {
+        "DEFAULT": "#fbbf24",
+        "foreground": "#000000",
+        "description": "Amber - Highlights/Stars"
+      },
+      "background": {
+        "DEFAULT": "#f8fafc",
+        "alt": "#ffffff"
+      },
+      "surface": {
+        "DEFAULT": "#ffffff",
+        "border": "#000000"
+      },
+      "success": {
+        "DEFAULT": "#10b981",
+        "foreground": "#ffffff"
+      },
+      "destructive": {
+        "DEFAULT": "#ef4444",
+        "foreground": "#ffffff"
+      }
+    },
+    "utility_classes": {
+      "bg-primary": "bg-[#4f46e5]",
+      "text-primary": "text-[#4f46e5]",
+      "border-primary": "border-[#4f46e5]"
+    }
+  },
+  "visual_enhancers": {
+    "styles": [
+      {
+        "name": "Neo-Brutalist Card",
+        "css": "bg-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-lg"
+      },
+      {
+        "name": "Neo-Button Primary",
+        "css": "bg-[#4f46e5] text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-x-[4px] active:translate-y-[4px] active:shadow-none rounded-md font-bold uppercase tracking-wide px-8 py-3"
+      },
+      {
+        "name": "Neo-Button Secondary",
+        "css": "bg-white text-black border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all rounded-md font-bold px-6 py-2"
+      },
+      {
+        "name": "Option Card (Unselected)",
+        "css": "w-full text-left p-6 bg-white border-2 border-black rounded-lg hover:bg-blue-50 transition-colors cursor-pointer flex items-center gap-4"
+      },
+      {
+        "name": "Option Card (Selected)",
+        "css": "w-full text-left p-6 bg-blue-100 border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] cursor-pointer flex items-center gap-4 ring-2 ring-[#4f46e5] ring-offset-2"
+      },
+      {
+        "name": "Badge",
+        "css": "inline-flex items-center rounded-full border-2 border-black bg-yellow-300 px-3 py-1 text-sm font-bold text-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+      }
+    ],
+    "decoration": "Use 'Graph Paper' background patterns or abstract geometric shapes floating in the background."
+  },
+  "layout": {
+    "container": "max-w-5xl mx-auto px-4 sm:px-6 lg:px-8",
+    "grid_strategy": "Use Masonry or Bento grids for topic selection. Use centered single-column layout for the exam question view to maintain focus.",
+    "spacing": "Generous padding (p-8, p-12) for containers. Tight gaps (gap-4) for option lists."
+  },
+  "components": {
+    "library": "shadcn/ui",
+    "customization_rules": [
+      "Override all border-radius to be 'rounded-lg' or 'rounded-xl' but keep borders thick (2px) and black.",
+      "Inputs must have 'border-2 border-black' and 'shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]'.",
+      "Progress bars should be thick (h-4 or h-6) with a black border and bright fill."
+    ]
+  },
+  "image_urls": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1728652964451-3bfd513b3527?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "alt": "Abstract geometric cubes floating",
+      "usage": "Use as a subtle background texture or hero image with low opacity overlay."
+    },
+    "topic_algebra": {
+      "url": "https://images.unsplash.com/photo-1688012578253-6250872eeb2d?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "alt": "Red and blue cubes",
+      "usage": "Card image for 'Number & Algebra' topic."
+    },
+    "topic_geometry": {
+      "url": "https://images.unsplash.com/photo-1757737488977-fd42bc94659e?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "alt": "Colorful origami shapes",
+      "usage": "Card image for 'Measurement & Geometry' topic."
+    },
+    "success_mascot": {
+      "url": "https://images.unsplash.com/photo-1758275557598-00d4d4b78ef0?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "alt": "Friends celebrating",
+      "usage": "Show on the results page when the score is high."
+    },
+    "topic_stats": {
+      "url": "https://images.unsplash.com/photo-1651611243377-2c15b94ad613?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "alt": "Background pattern",
+      "usage": "Card image for 'Statistics & Probability' topic."
+    }
+  },
+  "motion": {
+    "library": "framer-motion",
+    "variants": {
+      "page_transition": {
+        "initial": { "opacity": 0, "y": 20 },
+        "animate": { "opacity": 1, "y": 0 },
+        "exit": { "opacity": 0, "y": -20 },
+        "transition": { "duration": 0.3 }
+      },
+      "card_hover": {
+        "whileHover": { "y": -5, "boxShadow": "6px 6px 0px 0px rgba(0,0,0,1)" }
+      },
+      "success_pop": {
+        "initial": { "scale": 0.8, "opacity": 0 },
+        "animate": { "scale": 1, "opacity": 1 },
+        "transition": { "type": "spring", "stiffness": 300, "damping": 15 }
+      }
+    }
+  },
+  "instructions_to_main_agent": [
+    "Install 'lucide-react' for icons.",
+    "Install 'framer-motion' for animations.",
+    "Install 'clsx' and 'tailwind-merge' for class handling.",
+    "Use 'react-latex-next' or 'katex' if math formula rendering is complex, otherwise standard text is fine.",
+    "Ensure the layout is MOBILE-FIRST. Students will use tablets/phones.",
+    "Do not implement a Login system. Store progress in 'localStorage' or minimal backend session.",
+    "The 'Start Exam' page should be punchy and exciting, not a legal disclaimer.",
+    "The 'Question' page must have ZERO distractions. Just the question, options, and progress.",
+    "Result page must be visual. Use charts (Recharts) to show topic breakdown."
+  ],
+  "UNIVERSAL_GUIDELINES": [
+    "Do not use gradients for backgrounds. Use solid colors or noise textures.",
+    "Always add 'data-testid' to interactive elements.",
+    "Never use generic 'alert' dialogs. Use custom toast notifications (Sonner).",
+    "Spacing should be exaggerated. Don't crowd the question."
+  ]
+}
