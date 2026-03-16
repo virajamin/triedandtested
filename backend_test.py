@@ -1,0 +1,301 @@
+import requests
+import sys
+import json
+import time
+from datetime import datetime
+
+class NAPLANExamTester:
+    def __init__(self, base_url="https://naplan-math-quiz.preview.emergentagent.com"):
+        self.base_url = base_url
+        self.session_id = None
+        self.tests_run = 0
+        self.tests_passed = 0
+        self.current_question = None
+
+    def run_test(self, name, method, endpoint, expected_status, data=None, timeout=30):
+        """Run a single API test"""
+        url = f"{self.base_url}/api{endpoint}"
+        headers = {'Content-Type': 'application/json'}
+
+        self.tests_run += 1
+        print(f"\n🔍 Testing {name}...")
+        print(f"   URL: {url}")
+        
+        try:
+            if method == 'GET':
+                response = requests.get(url, headers=headers, timeout=timeout)
+            elif method == 'POST':
+                response = requests.post(url, json=data, headers=headers, timeout=timeout)
+
+            success = response.status_code == expected_status
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                try:
+                    response_data = response.json()
+                    return success, response_data
+                except:
+                    return success, {}
+            else:
+                print(f"❌ Failed - Expected {expected_status}, got {response.status_code}")
+                try:
+                    error_data = response.json()
+                    print(f"   Error: {error_data}")
+                except:
+                    print(f"   Response: {response.text[:200]}")
+                return False, {}
+
+        except requests.exceptions.Timeout:
+            print(f"❌ Failed - Request timed out after {timeout} seconds")
+            return False, {}
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False, {}
+
+    def test_root(self):
+        """Test root API endpoint"""
+        return self.run_test("Root API", "GET", "/", 200)
+
+    def test_topics(self):
+        """Test topics API - should return 3 topics with correct counts"""
+        success, response = self.run_test("Get Topics", "GET", "/topics", 200)
+        if success:
+            # Verify topic structure
+            topics = response.get('topics', [])
+            total_questions = response.get('total_questions', 0)
+            
+            if len(topics) == 3:
+                print(f"   ✅ Found {len(topics)} topics")
+            else:
+                print(f"   ❌ Expected 3 topics, got {len(topics)}")
+                return False
+                
+            if total_questions == 50:
+                print(f"   ✅ Total questions: {total_questions}")
+            else:
+                print(f"   ❌ Expected 50 total questions, got {total_questions}")
+                return False
+                
+            # Check specific topic counts
+            expected_counts = {"Number & Algebra": 20, "Measurement & Geometry": 15, "Statistics & Probability": 15}
+            for topic in topics:
+                expected_count = expected_counts.get(topic['name'])
+                if expected_count and topic['count'] == expected_count:
+                    print(f"   ✅ {topic['name']}: {topic['count']} questions")
+                else:
+                    print(f"   ❌ {topic['name']}: expected {expected_count}, got {topic['count']}")
+                    return False
+                    
+            return True
+        return False
+
+    def test_start_exam(self):
+        """Test starting an exam - should create session and return first question"""
+        success, response = self.run_test("Start Exam", "POST", "/exam/start", 200, timeout=10)
+        if success:
+            # Store session ID for future tests
+            self.session_id = response.get('session_id')
+            self.current_question = response
+            
+            required_fields = ['session_id', 'question_number', 'total_questions', 'topic', 'subtopic', 'question_text', 'options']
+            for field in required_fields:
+                if field not in response:
+                    print(f"   ❌ Missing required field: {field}")
+                    return False
+                    
+            if response.get('question_number') == 1:
+                print(f"   ✅ First question loaded (Q1)")
+            else:
+                print(f"   ❌ Expected question 1, got {response.get('question_number')}")
+                return False
+                
+            if response.get('total_questions') == 50:
+                print(f"   ✅ Total questions: {response.get('total_questions')}")
+            else:
+                print(f"   ❌ Expected 50 total, got {response.get('total_questions')}")
+                return False
+                
+            if len(response.get('options', [])) == 4:
+                print(f"   ✅ Question has 4 options")
+            else:
+                print(f"   ❌ Expected 4 options, got {len(response.get('options', []))}")
+                return False
+                
+            print(f"   📝 Question: {response.get('question_text', '')[:60]}...")
+            print(f"   📚 Topic: {response.get('topic')} -> {response.get('subtopic')}")
+            return True
+        return False
+
+    def test_submit_answer(self):
+        """Test submitting an answer"""
+        if not self.session_id:
+            print("❌ No session ID available for answer submission")
+            return False
+            
+        # Submit answer (option 0)
+        success, response = self.run_test("Submit Answer", "POST", f"/exam/{self.session_id}/answer", 200, 
+                                        data={"selected_option": 0}, timeout=10)
+        if success:
+            required_fields = ['is_correct', 'correct_answer', 'correct_option_text', 'explanation', 
+                             'score_so_far', 'questions_answered', 'has_next']
+            for field in required_fields:
+                if field not in response:
+                    print(f"   ❌ Missing required field: {field}")
+                    return False
+                    
+            print(f"   📊 Result: {'Correct' if response.get('is_correct') else 'Incorrect'}")
+            print(f"   🎯 Score: {response.get('score_so_far')}/{response.get('questions_answered')}")
+            print(f"   📝 Explanation: {response.get('explanation', '')[:60]}...")
+            print(f"   ➡️  Has next: {response.get('has_next')}")
+            return True
+        return False
+
+    def test_get_next_question(self):
+        """Test getting the next question"""
+        if not self.session_id:
+            print("❌ No session ID available for next question")
+            return False
+            
+        success, response = self.run_test("Get Next Question", "GET", f"/exam/{self.session_id}/next", 200)
+        if success:
+            required_fields = ['session_id', 'question_number', 'total_questions', 'topic', 'subtopic', 'question_text', 'options']
+            for field in required_fields:
+                if field not in response:
+                    print(f"   ❌ Missing required field: {field}")
+                    return False
+                    
+            if response.get('question_number') == 2:
+                print(f"   ✅ Next question loaded (Q{response.get('question_number')})")
+            else:
+                print(f"   ⚠️  Question number: {response.get('question_number')}")
+                
+            print(f"   📝 Question: {response.get('question_text', '')[:60]}...")
+            print(f"   📚 Topic: {response.get('topic')} -> {response.get('subtopic')}")
+            return True
+        return False
+
+    def test_submit_multiple_answers(self, num_questions=5):
+        """Test submitting answers to multiple questions"""
+        if not self.session_id:
+            print("❌ No session ID available")
+            return False
+            
+        success_count = 0
+        for i in range(num_questions):
+            print(f"\n🔄 Testing question {i+2} (continuing from Q1 already done)...")
+            
+            # Submit random answer (0-3)
+            import random
+            selected_option = random.randint(0, 3)
+            
+            success, response = self.run_test(f"Answer Q{i+2}", "POST", f"/exam/{self.session_id}/answer", 200, 
+                                            data={"selected_option": selected_option}, timeout=15)
+            if success:
+                success_count += 1
+                print(f"   📊 {'✅ Correct' if response.get('is_correct') else '❌ Incorrect'}")
+                print(f"   🎯 Score: {response.get('score_so_far')}/{response.get('questions_answered')}")
+                
+                if response.get('has_next') and i < num_questions - 1:
+                    # Get next question
+                    time.sleep(0.5)  # Small delay to avoid overwhelming the AI
+                    next_success, next_response = self.run_test(f"Get Q{i+3}", "GET", f"/exam/{self.session_id}/next", 200)
+                    if not next_success:
+                        print(f"   ❌ Failed to get next question")
+                        break
+                else:
+                    print(f"   🏁 {'Exam completed' if not response.get('has_next') else 'Test batch completed'}")
+                    break
+            else:
+                print(f"   ❌ Failed to submit answer for Q{i+2}")
+                break
+                
+        return success_count == num_questions
+
+    def test_results(self, complete_exam=False):
+        """Test getting exam results"""
+        if not self.session_id:
+            print("❌ No session ID available for results")
+            return False
+            
+        if complete_exam:
+            print("\n🏁 Attempting to complete entire exam for results test...")
+            # This would take too long, so we'll just test the endpoint after a few questions
+            
+        success, response = self.run_test("Get Results", "GET", f"/exam/{self.session_id}/results", 200)
+        if success:
+            required_fields = ['session_id', 'total_questions', 'correct_count', 'percentage', 'grade', 'topic_breakdown']
+            for field in required_fields:
+                if field not in response:
+                    print(f"   ❌ Missing required field: {field}")
+                    return False
+                    
+            print(f"   🎯 Score: {response.get('correct_count')}/{response.get('total_questions')} ({response.get('percentage')}%)")
+            print(f"   🏆 Grade: {response.get('grade')}")
+            print(f"   📊 Topics analyzed: {len(response.get('topic_breakdown', []))}")
+            
+            # Check topic breakdown structure
+            for topic in response.get('topic_breakdown', []):
+                if 'topic' in topic and 'total' in topic and 'correct' in topic and 'percentage' in topic:
+                    print(f"   📈 {topic['topic']}: {topic['correct']}/{topic['total']} ({topic['percentage']}%)")
+                else:
+                    print(f"   ❌ Invalid topic breakdown structure")
+                    return False
+                    
+            return True
+        return False
+
+def main():
+    """Run all backend API tests"""
+    print("🚀 Starting NAPLAN Math Exam Backend API Tests")
+    print("=" * 60)
+    
+    tester = NAPLANExamTester()
+    
+    # Test sequence
+    tests = [
+        ("Root API", tester.test_root),
+        ("Topics API", tester.test_topics),
+        ("Start Exam", tester.test_start_exam),
+        ("Submit Answer", tester.test_submit_answer),
+        ("Get Next Question", tester.test_get_next_question),
+        ("Multiple Questions", lambda: tester.test_submit_multiple_answers(3)),
+        ("Get Results", tester.test_results)
+    ]
+    
+    failed_tests = []
+    
+    for test_name, test_func in tests:
+        print(f"\n{'='*40}")
+        print(f"🧪 RUNNING: {test_name}")
+        print(f"{'='*40}")
+        
+        try:
+            if not test_func():
+                failed_tests.append(test_name)
+                print(f"💥 {test_name} FAILED")
+        except Exception as e:
+            failed_tests.append(test_name)
+            print(f"💥 {test_name} CRASHED: {str(e)}")
+            
+        time.sleep(1)  # Brief pause between tests
+    
+    # Final report
+    print(f"\n{'='*60}")
+    print(f"📊 FINAL RESULTS")
+    print(f"{'='*60}")
+    print(f"Tests Run: {tester.tests_run}")
+    print(f"Tests Passed: {tester.tests_passed}")
+    print(f"Tests Failed: {len(failed_tests)}")
+    print(f"Success Rate: {(tester.tests_passed/tester.tests_run)*100:.1f}%" if tester.tests_run > 0 else "No tests run")
+    
+    if failed_tests:
+        print(f"\n❌ Failed Tests:")
+        for test in failed_tests:
+            print(f"   - {test}")
+    else:
+        print(f"\n✅ All backend API tests passed!")
+    
+    return 0 if len(failed_tests) == 0 else 1
+
+if __name__ == "__main__":
+    sys.exit(main())
