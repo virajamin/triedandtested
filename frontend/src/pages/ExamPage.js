@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronRight, Check, X, Lightbulb, Trophy, Loader2 } from "lucide-react";
+import { ChevronRight, Check, X, Lightbulb, Trophy, Loader2, Clock, AlertTriangle } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 const OPTION_LETTERS = ["A", "B", "C", "D"];
+const TIMER_SECONDS = 60;
 
 const TOPIC_COLORS = {
   "Number & Algebra": { bg: "#eef2ff", text: "#4f46e5", border: "#4f46e5" },
@@ -26,8 +27,54 @@ export default function ExamPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loadingNext, setLoadingNext] = useState(false);
   const [score, setScore] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(TIMER_SECONDS);
+  const timerRef = useRef(null);
+  const submittingRef = useRef(false);
 
-  // Load question if not passed via state
+  // Timer logic
+  useEffect(() => {
+    if (feedback || loadingNext || !question) {
+      clearInterval(timerRef.current);
+      return;
+    }
+    setTimeLeft(TIMER_SECONDS);
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timerRef.current);
+  }, [question, feedback, loadingNext]);
+
+  // Auto-submit on time expiry
+  useEffect(() => {
+    if (timeLeft === 0 && !feedback && !submittingRef.current && question) {
+      handleTimeExpired();
+    }
+  }, [timeLeft]);
+
+  const handleTimeExpired = async () => {
+    if (submittingRef.current || feedback) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const res = await axios.post(`${API}/exam/${sessionId}/answer`, {
+        selected_option: -1,
+        time_expired: true,
+      });
+      setFeedback({ ...res.data, time_expired: true });
+      setScore(res.data.score_so_far);
+    } catch (err) {
+      toast.error("Failed to submit - time expired");
+    }
+    setSubmitting(false);
+    submittingRef.current = false;
+  };
+
   useEffect(() => {
     if (!question) {
       loadCurrentQuestion();
@@ -47,13 +94,16 @@ export default function ExamPage() {
   };
 
   const submitAnswer = async (optionIndex) => {
-    if (submitting || feedback) return;
+    if (submitting || feedback || submittingRef.current) return;
+    submittingRef.current = true;
     setSelectedOption(optionIndex);
     setSubmitting(true);
+    clearInterval(timerRef.current);
 
     try {
       const res = await axios.post(`${API}/exam/${sessionId}/answer`, {
         selected_option: optionIndex,
+        time_expired: false,
       });
       setFeedback(res.data);
       setScore(res.data.score_so_far);
@@ -62,6 +112,7 @@ export default function ExamPage() {
       setSelectedOption(null);
     }
     setSubmitting(false);
+    submittingRef.current = false;
   };
 
   const goToNext = async () => {
@@ -102,17 +153,20 @@ export default function ExamPage() {
   const progress = (qNum / total) * 100;
   const topicColors = TOPIC_COLORS[question?.topic] || TOPIC_COLORS["Number & Algebra"];
 
+  const timerPercent = (timeLeft / TIMER_SECONDS) * 100;
+  const timerColor = timeLeft <= 10 ? "#ef4444" : timeLeft <= 20 ? "#d97706" : "#4f46e5";
+  const timerUrgent = timeLeft <= 10;
+
   const getOptionClass = (index) => {
     if (!feedback) {
       if (selectedOption === index) return "option-card option-selected";
       return "option-card";
     }
-    // After feedback
     const isCorrectOption = index === feedback.correct_answer;
     const isSelectedOption = index === feedback.selected_option;
 
     if (isCorrectOption) return "option-card option-correct option-disabled";
-    if (isSelectedOption && !feedback.is_correct) return "option-card option-incorrect option-disabled";
+    if (isSelectedOption && !feedback.is_correct && !feedback.time_expired) return "option-card option-incorrect option-disabled";
     return "option-card option-disabled";
   };
 
@@ -132,27 +186,46 @@ export default function ExamPage() {
               </span>
             </div>
             <div className="flex items-center gap-4">
+              {/* Timer */}
+              {!feedback && !loadingNext && (
+                <div
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full border-2 border-black font-bold text-sm ${timerUrgent ? "animate-pulse" : ""}`}
+                  style={{
+                    backgroundColor: timerUrgent ? "#fee2e2" : timeLeft <= 20 ? "#fffbeb" : "#eef2ff",
+                    color: timerColor,
+                    fontFamily: "'Space Grotesk', sans-serif",
+                  }}
+                  data-testid="timer-display"
+                >
+                  <Clock className="w-4 h-4" />
+                  {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, "0")}
+                </div>
+              )}
               <div className="flex items-center gap-2" data-testid="score-display">
                 <Trophy className="w-4 h-4 text-[#fbbf24]" />
                 <span className="font-bold text-sm" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
                   {score}/{qNum > 0 ? (feedback ? qNum : qNum - 1) : 0}
                 </span>
               </div>
-              <div
-                className="neo-badge text-xs"
-                data-testid="question-counter"
-              >
+              <div className="neo-badge text-xs" data-testid="question-counter">
                 Q{qNum} / {total}
               </div>
             </div>
           </div>
 
-          {/* Progress Bar */}
-          <div className="neo-progress-bar" data-testid="progress-bar">
-            <div
-              className="neo-progress-fill"
-              style={{ width: `${progress}%` }}
-            />
+          {/* Progress + Timer Bar */}
+          <div className="flex gap-2 items-center">
+            <div className="neo-progress-bar flex-1" data-testid="progress-bar">
+              <div className="neo-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+            {!feedback && !loadingNext && (
+              <div className="w-20 h-3 rounded-full border-2 border-black overflow-hidden bg-gray-200" data-testid="timer-bar">
+                <div
+                  className="h-full rounded-full transition-all duration-1000"
+                  style={{ width: `${timerPercent}%`, backgroundColor: timerColor }}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -226,7 +299,7 @@ export default function ExamPage() {
                       style={
                         feedback && i === feedback.correct_answer
                           ? { backgroundColor: "#d1fae5", borderColor: "#10b981" }
-                          : feedback && i === feedback.selected_option && !feedback.is_correct
+                          : feedback && i === feedback.selected_option && !feedback.is_correct && !feedback.time_expired
                           ? { backgroundColor: "#fee2e2", borderColor: "#ef4444" }
                           : selectedOption === i && !feedback
                           ? { backgroundColor: "#eef2ff", borderColor: "#4f46e5" }
@@ -235,7 +308,7 @@ export default function ExamPage() {
                     >
                       {feedback && i === feedback.correct_answer ? (
                         <Check className="w-5 h-5 text-[#10b981]" />
-                      ) : feedback && i === feedback.selected_option && !feedback.is_correct ? (
+                      ) : feedback && i === feedback.selected_option && !feedback.is_correct && !feedback.time_expired ? (
                         <X className="w-5 h-5 text-[#ef4444]" />
                       ) : (
                         OPTION_LETTERS[i]
@@ -265,8 +338,10 @@ export default function ExamPage() {
                     <div
                       className="neo-card p-6 mb-6"
                       style={{
-                        borderColor: feedback.is_correct ? "#10b981" : "#ef4444",
-                        boxShadow: feedback.is_correct
+                        borderColor: feedback.time_expired ? "#d97706" : feedback.is_correct ? "#10b981" : "#ef4444",
+                        boxShadow: feedback.time_expired
+                          ? "4px 4px 0px 0px rgba(217,119,6,0.5)"
+                          : feedback.is_correct
                           ? "4px 4px 0px 0px rgba(16,185,129,0.5)"
                           : "4px 4px 0px 0px rgba(239,68,68,0.5)",
                       }}
@@ -274,9 +349,13 @@ export default function ExamPage() {
                       <div className="flex items-start gap-3 mb-3">
                         <div
                           className="w-10 h-10 rounded-full border-2 border-black flex items-center justify-center flex-shrink-0"
-                          style={{ backgroundColor: feedback.is_correct ? "#d1fae5" : "#fee2e2" }}
+                          style={{
+                            backgroundColor: feedback.time_expired ? "#fffbeb" : feedback.is_correct ? "#d1fae5" : "#fee2e2",
+                          }}
                         >
-                          {feedback.is_correct ? (
+                          {feedback.time_expired ? (
+                            <AlertTriangle className="w-5 h-5 text-[#d97706]" />
+                          ) : feedback.is_correct ? (
                             <Check className="w-5 h-5 text-[#10b981]" />
                           ) : (
                             <X className="w-5 h-5 text-[#ef4444]" />
@@ -287,17 +366,19 @@ export default function ExamPage() {
                             className="font-bold text-lg"
                             style={{
                               fontFamily: "'Space Grotesk', sans-serif",
-                              color: feedback.is_correct ? "#059669" : "#dc2626",
+                              color: feedback.time_expired ? "#d97706" : feedback.is_correct ? "#059669" : "#dc2626",
                             }}
                             data-testid="feedback-result"
                           >
-                            {feedback.is_correct ? "Correct!" : "Not quite right"}
+                            {feedback.time_expired ? "Time's Up!" : feedback.is_correct ? "Correct!" : "Not quite right"}
                           </h3>
-                          {!feedback.is_correct && (
-                            <p className="text-sm text-gray-600 mt-1" data-testid="correct-answer-text">
-                              The correct answer was: <strong>{feedback.correct_option_text}</strong>
-                            </p>
-                          )}
+                          <p className="text-sm text-gray-600 mt-1" data-testid="correct-answer-text">
+                            {feedback.time_expired
+                              ? <>You ran out of time. The correct answer was: <strong>{feedback.correct_option_text}</strong></>
+                              : !feedback.is_correct
+                              ? <>The correct answer was: <strong>{feedback.correct_option_text}</strong></>
+                              : null}
+                          </p>
                         </div>
                       </div>
 

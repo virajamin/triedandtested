@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart } from "lucide-react";
+import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart, Clock, Play, Loader2 } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
 
@@ -40,6 +40,7 @@ const TOPICS = [
 export default function LandingPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [practiceLoading, setPracticeLoading] = useState(null);
 
   const startExam = async () => {
     setLoading(true);
@@ -49,6 +50,20 @@ export default function LandingPage() {
     } catch (err) {
       toast.error("Failed to start exam. Please try again.");
       setLoading(false);
+    }
+  };
+
+  const startPractice = async (topicName) => {
+    setPracticeLoading(topicName);
+    try {
+      const res = await axios.post(`${API}/exam/start-practice`, {
+        topic: topicName,
+        num_questions: 15,
+      });
+      navigate(`/exam/${res.data.session_id}`, { state: { question: res.data } });
+    } catch (err) {
+      toast.error("Failed to start practice. Please try again.");
+      setPracticeLoading(null);
     }
   };
 
@@ -109,9 +124,10 @@ export default function LandingPage() {
 
       {/* Features Row */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="features-grid">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4" data-testid="features-grid">
           {[
             { icon: BookOpen, label: "50 Questions", sub: "AI-generated" },
+            { icon: Clock, label: "60s Timer", sub: "Per question" },
             { icon: Brain, label: "Instant Feedback", sub: "After every answer" },
             { icon: BarChart3, label: "Detailed Report", sub: "Topic breakdown" },
           ].map((f, i) => (
@@ -124,9 +140,9 @@ export default function LandingPage() {
             >
               <div
                 className="w-12 h-12 rounded-lg border-2 border-black flex items-center justify-center"
-                style={{ backgroundColor: ["#eef2ff", "#ecfdf5", "#fffbeb"][i] }}
+                style={{ backgroundColor: ["#eef2ff", "#fef2f2", "#ecfdf5", "#fffbeb"][i] }}
               >
-                <f.icon className="w-6 h-6" style={{ color: ["#4f46e5", "#059669", "#d97706"][i] }} />
+                <f.icon className="w-6 h-6" style={{ color: ["#4f46e5", "#ef4444", "#059669", "#d97706"][i] }} />
               </div>
               <div>
                 <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>{f.label}</p>
@@ -138,7 +154,7 @@ export default function LandingPage() {
       </div>
 
       {/* Topics Section */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <motion.h2
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -177,11 +193,73 @@ export default function LandingPage() {
                     {topic.name}
                   </h3>
                 </div>
-                <p className="text-sm text-gray-600 leading-relaxed">{topic.description}</p>
+                <p className="text-sm text-gray-600 leading-relaxed mb-4">{topic.description}</p>
               </div>
             </motion.div>
           ))}
         </div>
+      </div>
+
+      {/* Practice Mode Section */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.7 }}
+        >
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center neo-badge mb-4">
+              <Target className="w-4 h-4 mr-2" />
+              Topic Practice
+            </div>
+            <h2
+              className="text-2xl md:text-3xl font-bold"
+              style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+              data-testid="practice-heading"
+            >
+              Practice by Topic
+            </h2>
+            <p className="text-gray-600 mt-2 text-base md:text-lg">
+              Focus on a specific area with 15 targeted questions per topic
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4" data-testid="practice-grid">
+            {TOPICS.map((topic, i) => (
+              <motion.button
+                key={topic.name}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.8 + i * 0.1 }}
+                onClick={() => startPractice(topic.name)}
+                disabled={practiceLoading !== null}
+                className="neo-card neo-card-hover p-6 text-left flex items-center gap-4 w-full"
+                data-testid={`practice-btn-${i}`}
+                whileTap={{ scale: 0.98 }}
+              >
+                <div
+                  className="w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center flex-shrink-0"
+                  style={{ backgroundColor: topic.bgColor }}
+                >
+                  <topic.icon className="w-7 h-7" style={{ color: topic.color }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                    {topic.name}
+                  </p>
+                  <p className="text-xs text-gray-500">15 practice questions</p>
+                </div>
+                <div className="flex-shrink-0">
+                  {practiceLoading === topic.name ? (
+                    <Loader2 className="w-5 h-5 animate-spin" style={{ color: topic.color }} />
+                  ) : (
+                    <Play className="w-5 h-5" style={{ color: topic.color }} />
+                  )}
+                </div>
+              </motion.button>
+            ))}
+          </div>
+        </motion.div>
       </div>
 
       {/* Footer */}

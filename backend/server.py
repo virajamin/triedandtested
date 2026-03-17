@@ -83,6 +83,8 @@ class ExamSession(BaseModel):
     answers: list = Field(default_factory=list)
     question_plan: list = Field(default_factory=list)
     status: str = "in_progress"
+    exam_type: str = "full"
+    topic_filter: Optional[str] = None
 
 class QuestionResponse(BaseModel):
     session_id: str
@@ -94,8 +96,13 @@ class QuestionResponse(BaseModel):
     options: List[str]
     correct_count: int
 
+class PracticeStartRequest(BaseModel):
+    topic: str
+    num_questions: int = 15
+
 class AnswerRequest(BaseModel):
     selected_option: int
+    time_expired: bool = False
 
 class AnswerResponse(BaseModel):
     is_correct: bool
@@ -110,6 +117,7 @@ class AnswerResponse(BaseModel):
     questions_answered: int
     total_questions: int
     has_next: bool
+    time_expired: bool = False
 
 class TopicBreakdown(BaseModel):
     topic: str
@@ -142,6 +150,20 @@ def build_question_plan():
     return plan
 
 
+def build_practice_plan(topic: str, num_questions: int):
+    """Create a practice plan for a specific topic."""
+    if topic not in TOPIC_DISTRIBUTION:
+        raise ValueError(f"Unknown topic: {topic}")
+    config = TOPIC_DISTRIBUTION[topic]
+    subtopics = config["subtopics"]
+    plan = []
+    for i in range(num_questions):
+        subtopic = subtopics[i % len(subtopics)]
+        plan.append({"topic": topic, "subtopic": subtopic})
+    random.shuffle(plan)
+    return plan
+
+
 async def generate_question(topic: str, subtopic: str, previous_questions: list = None):
     """Generate a question using Gemini 3 Flash."""
     chat = LlmChat(
@@ -153,7 +175,7 @@ async def generate_question(topic: str, subtopic: str, previous_questions: list 
     avoid_text = ""
     if previous_questions and len(previous_questions) > 0:
         recent = previous_questions[-3:]
-        avoid_text = f"\n\nAvoid repeating these recent questions:\n" + "\n".join([f"- {q}" for q in recent])
+        avoid_text = "\n\nAvoid repeating these recent questions:\n" + "\n".join([f"- {q}" for q in recent])
 
     prompt = f"""Generate a NAPLAN-style multiple choice maths question for Year 7 students.
 
@@ -297,7 +319,7 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
     current_q = session["current_question"]
     question_data = session.get("current_question_data", {})
     correct_answer = question_data.get("correct_answer", 0)
-    is_correct = answer.selected_option == correct_answer
+    is_correct = (not answer.time_expired) and (answer.selected_option == correct_answer)
 
     new_correct = session["correct_count"] + (1 if is_correct else 0)
 
@@ -311,10 +333,11 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
         "selected_option": answer.selected_option,
         "correct_answer": correct_answer,
         "is_correct": is_correct,
-        "explanation": question_data.get("explanation", "")
+        "explanation": question_data.get("explanation", ""),
+        "time_expired": answer.time_expired
     }
 
-    has_next = current_q < 50
+    has_next = current_q < session.get("total_questions", 50)
 
     update_data = {
         "correct_count": new_correct,
@@ -360,8 +383,9 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
         subtopic=session.get("current_subtopic", ""),
         score_so_far=new_correct,
         questions_answered=current_q,
-        total_questions=50,
-        has_next=has_next
+        total_questions=session.get("total_questions", 50),
+        has_next=has_next,
+        time_expired=answer.time_expired
     )
 
 
@@ -379,7 +403,7 @@ async def get_next_question(session_id: str):
     return QuestionResponse(
         session_id=session_id,
         question_number=session["current_question"],
-        total_questions=50,
+        total_questions=session.get("total_questions", 50),
         topic=session.get("current_topic", ""),
         subtopic=session.get("current_subtopic", ""),
         question_text=question_data.get("question", ""),
@@ -471,6 +495,48 @@ async def get_results(session_id: str):
         strengths=strengths[:5],
         weaknesses=weaknesses[:5],
         answers=clean_answers
+    )
+
+
+@api_router.post("/exam/start-practice")
+async def start_practice(req: PracticeStartRequest):
+    """Start a topic-specific practice session."""
+    if req.topic not in TOPIC_DISTRIBUTION:
+        raise HTTPException(status_code=400, detail=f"Unknown topic: {req.topic}")
+
+    num_q = min(max(req.num_questions, 5), 30)
+    question_plan = build_practice_plan(req.topic, num_q)
+    session = ExamSession(
+        question_plan=question_plan,
+        total_questions=num_q,
+        exam_type="practice",
+        topic_filter=req.topic
+    )
+    session_dict = session.model_dump()
+    await db.exam_sessions.insert_one(session_dict)
+
+    first_plan = question_plan[0]
+    question_data = await generate_question(first_plan["topic"], first_plan["subtopic"])
+
+    await db.exam_sessions.update_one(
+        {"id": session.id},
+        {"$set": {
+            "current_question": 1,
+            "current_question_data": question_data,
+            "current_topic": first_plan["topic"],
+            "current_subtopic": first_plan["subtopic"]
+        }}
+    )
+
+    return QuestionResponse(
+        session_id=session.id,
+        question_number=1,
+        total_questions=num_q,
+        topic=first_plan["topic"],
+        subtopic=first_plan["subtopic"],
+        question_text=question_data["question"],
+        options=question_data["options"],
+        correct_count=0
     )
 
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Trophy, Target, TrendingUp, TrendingDown, RotateCcw, ChevronDown, ChevronUp, Check, X, Loader2, Home } from "lucide-react";
+import { Trophy, Target, TrendingUp, TrendingDown, RotateCcw, ChevronDown, ChevronUp, Check, X, Loader2, Home, Mail, Copy, Share2, CheckCircle } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
 import axios from "axios";
 import { toast } from "sonner";
@@ -67,6 +67,9 @@ export default function ResultsPage() {
   const [loading, setLoading] = useState(true);
   const [showAnswers, setShowAnswers] = useState(false);
   const [expandedTopic, setExpandedTopic] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
 
   useEffect(() => {
     loadResults();
@@ -80,6 +83,50 @@ export default function ResultsPage() {
       toast.error("Failed to load results");
     }
     setLoading(false);
+  };
+
+  const getResultsUrl = () => window.location.href;
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(getResultsUrl());
+    setCopied(true);
+    toast.success("Link copied to clipboard!");
+    setTimeout(() => setCopied(false), 3000);
+  };
+
+  const buildEmailBody = () => {
+    if (!results) return "";
+    const topicLines = results.topic_breakdown
+      .map((t) => `  ${t.topic}: ${t.correct}/${t.total} (${Math.round(t.percentage)}%)`)
+      .join("\n");
+    return `Hi,
+
+I just completed a NAPLAN Year 7 Maths Practice Exam! Here are my results:
+
+Score: ${results.correct_count}/${results.total_questions} (${Math.round(results.percentage)}%)
+Grade: ${results.grade}
+
+Topic Breakdown:
+${topicLines}
+
+${results.strengths?.length ? `Strengths: ${results.strengths.join(", ")}` : ""}
+${results.weaknesses?.length ? `Areas to Improve: ${results.weaknesses.join(", ")}` : ""}
+
+View full results: ${getResultsUrl()}
+
+Try it yourself at: ${window.location.origin}`;
+  };
+
+  const sendEmail = () => {
+    const subject = encodeURIComponent(
+      `NAPLAN Maths Results: ${results.correct_count}/${results.total_questions} (${Math.round(results.percentage)}%)`
+    );
+    const body = encodeURIComponent(buildEmailBody());
+    const to = encodeURIComponent(emailTo.trim());
+    window.open(`mailto:${to}?subject=${subject}&body=${body}`, "_self");
+    setEmailSent(true);
+    toast.success("Email client opened!");
+    setTimeout(() => setEmailSent(false), 3000);
   };
 
   if (loading) {
@@ -425,6 +472,63 @@ export default function ResultsPage() {
             </motion.div>
           )}
         </div>
+
+        {/* Share Results Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.75 }}
+          className="neo-card p-6 mb-8"
+          data-testid="share-section"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <Share2 className="w-5 h-5 text-[#4f46e5]" />
+            <h3 className="font-bold text-lg" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+              Share Results
+            </h3>
+          </div>
+
+          <p className="text-sm text-gray-600 mb-4">
+            Share your exam results with a parent, teacher, or tutor via email.
+          </p>
+
+          {/* Copy Link */}
+          <div className="flex gap-2 mb-4">
+            <div className="flex-1 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg text-sm text-gray-600 truncate">
+              {getResultsUrl()}
+            </div>
+            <button
+              onClick={copyLink}
+              className="neo-btn-secondary text-sm inline-flex items-center gap-1.5 px-4"
+              data-testid="copy-link-btn"
+            >
+              {copied ? <CheckCircle className="w-4 h-4 text-[#10b981]" /> : <Copy className="w-4 h-4" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+
+          {/* Email */}
+          <div className="flex gap-2">
+            <input
+              type="email"
+              placeholder="Enter email address"
+              value={emailTo}
+              onChange={(e) => setEmailTo(e.target.value)}
+              className="flex-1 p-3 border-2 border-black rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4f46e5]"
+              style={{ boxShadow: "2px 2px 0px 0px rgba(0,0,0,1)" }}
+              data-testid="share-email-input"
+            />
+            <button
+              onClick={sendEmail}
+              disabled={!emailTo.trim() || !emailTo.includes("@")}
+              className="neo-btn-primary text-sm inline-flex items-center gap-1.5 px-5 py-3"
+              data-testid="share-email-btn"
+            >
+              {emailSent ? <CheckCircle className="w-4 h-4" /> : <Mail className="w-4 h-4" />}
+              {emailSent ? "Sent" : "Email"}
+            </button>
+          </div>
+        </motion.div>
 
         {/* Question Review */}
         <motion.div
