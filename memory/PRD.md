@@ -1,52 +1,25 @@
 # NAPLAN Year 7 Maths Practice Exam - PRD
 
 ## Original Problem Statement
-Build a NAPLAN-style maths exam app for Year 7 where without logging in users can take a real-type exam. Multiple choice, AI-generated questions, instant feedback after every question, 50 questions, detailed score and performance breakdown. Add 1-minute timer per question, share results via email, and topic-specific practice mode.
+Build a NAPLAN-style maths exam app for Year 7 with AI-generated questions, instant feedback, timer, difficulty levels, topic practice, share results, revision notes, and a question bank from past NAPLAN exams (2012-2016).
 
 ## Architecture
 - **Frontend**: React + Tailwind + Shadcn/UI + Framer Motion + Recharts
 - **Backend**: FastAPI + MongoDB + emergentintegrations (Gemini 3 Flash)
-- **Design**: Neo-Brutalist Lite (Space Grotesk + Outfit fonts)
-
-## User Personas
-- Year 7 students (12-13yo) in Australia preparing for NAPLAN
-- Parents/tutors monitoring student progress
-
-## Core Requirements
-- No authentication required
-- 50 AI-generated multiple choice questions per exam
-- Topics: Number & Algebra (20), Measurement & Geometry (15), Statistics & Probability (15)
-- Instant feedback with correct answer + explanation after each question
-- Detailed results with charts and topic breakdown
-- 60-second timer per question with auto-submit
-- Share results via email
-- Topic-specific practice mode (15 questions per topic)
+- **Question Bank**: 124 real NAPLAN-style questions from 2012-2016 in MongoDB
 
 ## What's Been Implemented (March 2026)
-### Phase 1 - MVP
-- Landing page with topic overview and Start Exam button
-- AI question generation via Gemini 3 Flash (with fallback)
-- Exam flow: question display, option selection, instant feedback, next question
-- Progress bar and score counter
-- Results page with score ring, bar chart, pie chart, topic breakdown
-- Subtopic-level performance details
-- Strengths/weaknesses analysis
-- Full answer review
-- Retry exam functionality
-- Mobile-responsive design
-
-### Phase 2 - Feature Additions
-- 60-second countdown timer per question with visual bar
-- Auto-submit on time expiry with "Time's Up!" feedback
-- Timer urgency indicators (color change at 20s and 10s)
-- Share results via email (mailto with pre-filled subject/body)
-- Copy results link to clipboard
-- Topic-specific practice mode (15 questions per topic)
-- Practice mode API endpoint (POST /api/exam/start-practice)
-- Practice buttons on landing page for all 3 topics
+### Phase 1 - MVP: Full exam, AI questions, feedback, results with charts
+### Phase 2 - Timer (60s/question), Share via email, Topic practice mode
+### Phase 3 - Difficulty selector (Medium/Hard) for practice
+### Phase 4 - Revision Notes page with 25 subtopics, key points, formulas, examples
+### Phase 5 - NAPLAN Question Bank (2012-2016): 124 questions seeded in MongoDB
+  - Medium practice: instant questions from bank (0.13s avg)
+  - Hard practice: AI-generated via Gemini (1.73s avg)
+  - No question repeats within a session
 
 ## Prioritized Backlog
-- P1: Save exam history in localStorage for returning users
-- P2: Difficulty levels (easy/medium/hard)
-- P2: Leaderboard / sharing results on social media
-- P3: Print/export results as PDF
+- P1: Add more past paper questions (2017-2023)
+- P2: Student progress tracking / history
+- P3: Leaderboard / social sharing
+- P3: Export results as PDF
