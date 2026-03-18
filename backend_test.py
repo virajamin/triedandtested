@@ -280,64 +280,66 @@ class NAPLANExamTester:
         return False
 
     def test_start_practice_mode(self):
-        """Test starting a practice mode session"""
+        """Test starting a practice mode session with difficulty levels"""
         topics_to_test = ["Number & Algebra", "Measurement & Geometry", "Statistics & Probability"]
+        difficulties = ["medium", "hard"]
         
         for topic in topics_to_test:
-            print(f"\n🧪 Testing practice mode for: {topic}")
-            success, response = self.run_test(f"Start Practice - {topic}", "POST", "/exam/start-practice", 200, 
-                                            data={"topic": topic, "num_questions": 15}, timeout=10)
-            if success:
-                # Store practice session ID for additional tests
-                practice_session_id = response.get('session_id')
-                
-                required_fields = ['session_id', 'question_number', 'total_questions', 'topic', 'subtopic', 'question_text', 'options']
-                for field in required_fields:
-                    if field not in response:
-                        print(f"   ❌ Missing required field: {field}")
+            for difficulty in difficulties:
+                print(f"\n🧪 Testing practice mode for: {topic} - {difficulty.upper()} difficulty")
+                success, response = self.run_test(f"Start Practice - {topic} ({difficulty})", "POST", "/exam/start-practice", 200, 
+                                                data={"topic": topic, "num_questions": 100, "difficulty": difficulty}, timeout=15)
+                if success:
+                    # Store practice session ID for additional tests
+                    practice_session_id = response.get('session_id')
+                    
+                    required_fields = ['session_id', 'question_number', 'total_questions', 'topic', 'subtopic', 'question_text', 'options']
+                    for field in required_fields:
+                        if field not in response:
+                            print(f"   ❌ Missing required field: {field}")
+                            return False
+                            
+                    if response.get('question_number') == 1:
+                        print(f"   ✅ First practice question loaded (Q1)")
+                    else:
+                        print(f"   ❌ Expected question 1, got {response.get('question_number')}")
                         return False
                         
-                if response.get('question_number') == 1:
-                    print(f"   ✅ First practice question loaded (Q1)")
-                else:
-                    print(f"   ❌ Expected question 1, got {response.get('question_number')}")
-                    return False
+                    if response.get('total_questions') == 100:
+                        print(f"   ✅ Practice mode total questions: {response.get('total_questions')}")
+                    else:
+                        print(f"   ❌ Expected 100 total questions for practice, got {response.get('total_questions')}")
+                        return False
+                        
+                    if response.get('topic') == topic:
+                        print(f"   ✅ Correct topic: {response.get('topic')}")
+                    else:
+                        print(f"   ❌ Expected topic {topic}, got {response.get('topic')}")
+                        return False
+                        
+                    if len(response.get('options', [])) == 4:
+                        print(f"   ✅ Question has 4 options")
+                    else:
+                        print(f"   ❌ Expected 4 options, got {len(response.get('options', []))}")
+                        return False
+                        
+                    print(f"   📝 Question: {response.get('question_text', '')[:80]}...")
+                    print(f"   📚 Subtopic: {response.get('subtopic')}")
                     
-                if response.get('total_questions') == 15:
-                    print(f"   ✅ Practice mode total questions: {response.get('total_questions')}")
+                    # Test one answer submission for practice mode
+                    answer_success, answer_response = self.run_test(f"Practice Answer - {topic} ({difficulty})", "POST", f"/exam/{practice_session_id}/answer", 200, 
+                                                    data={"selected_option": 0}, timeout=15)
+                    if answer_success:
+                        print(f"   ✅ Practice mode answer submission working")
+                        print(f"   📊 Practice Score: {answer_response.get('score_so_far')}/{answer_response.get('questions_answered')}")
+                    else:
+                        print(f"   ❌ Practice mode answer submission failed")
+                        return False
                 else:
-                    print(f"   ❌ Expected 15 total questions for practice, got {response.get('total_questions')}")
+                    print(f"   ❌ Failed to start practice mode for {topic} ({difficulty})")
                     return False
-                    
-                if response.get('topic') == topic:
-                    print(f"   ✅ Correct topic: {response.get('topic')}")
-                else:
-                    print(f"   ❌ Expected topic {topic}, got {response.get('topic')}")
-                    return False
-                    
-                if len(response.get('options', [])) == 4:
-                    print(f"   ✅ Question has 4 options")
-                else:
-                    print(f"   ❌ Expected 4 options, got {len(response.get('options', []))}")
-                    return False
-                    
-                print(f"   📝 Question: {response.get('question_text', '')[:60]}...")
-                print(f"   📚 Subtopic: {response.get('subtopic')}")
-                
-                # Test one answer submission for practice mode
-                answer_success, answer_response = self.run_test(f"Practice Answer - {topic}", "POST", f"/exam/{practice_session_id}/answer", 200, 
-                                                data={"selected_option": 0}, timeout=10)
-                if answer_success:
-                    print(f"   ✅ Practice mode answer submission working")
-                    print(f"   📊 Practice Score: {answer_response.get('score_so_far')}/{answer_response.get('questions_answered')}")
-                else:
-                    print(f"   ❌ Practice mode answer submission failed")
-                    return False
-            else:
-                print(f"   ❌ Failed to start practice mode for {topic}")
-                return False
         
-        print(f"\n✅ All practice mode topics tested successfully")
+        print(f"\n✅ All practice mode topics and difficulties tested successfully")
         return True
 
     def test_invalid_practice_topic(self):
@@ -350,6 +352,23 @@ class NAPLANExamTester:
         else:
             print(f"   ❌ Expected 400 status for invalid topic")
             return False
+
+    def test_invalid_difficulty_values(self):
+        """Test practice mode with invalid difficulty values"""
+        invalid_difficulties = ["easy", "extreme", "beginner", "expert", "", None]
+        
+        for invalid_diff in invalid_difficulties:
+            print(f"\n🧪 Testing invalid difficulty: {invalid_diff}")
+            success, response = self.run_test(f"Invalid Difficulty - {invalid_diff}", "POST", "/exam/start-practice", 400, 
+                                            data={"topic": "Number & Algebra", "num_questions": 50, "difficulty": invalid_diff}, timeout=10)
+            if success:
+                print(f"   ✅ Invalid difficulty '{invalid_diff}' correctly rejected with 400 status")
+            else:
+                print(f"   ❌ Expected 400 status for invalid difficulty '{invalid_diff}'")
+                return False
+        
+        print(f"\n✅ All invalid difficulty values correctly rejected")
+        return True
 
 def main():
     """Run all backend API tests"""
@@ -367,8 +386,9 @@ def main():
         ("Get Next Question", tester.test_get_next_question),
         ("Multiple Questions", lambda: tester.test_submit_multiple_answers(3)),
         ("Time Expired Answer", tester.test_time_expired_answer),
-        ("Practice Mode", tester.test_start_practice_mode),
+        ("Practice Mode with Difficulty", tester.test_start_practice_mode),
         ("Invalid Practice Topic", tester.test_invalid_practice_topic),
+        ("Invalid Difficulty Values", tester.test_invalid_difficulty_values),
         ("Get Results", tester.test_results)
     ]
     

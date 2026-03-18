@@ -85,6 +85,7 @@ class ExamSession(BaseModel):
     status: str = "in_progress"
     exam_type: str = "full"
     topic_filter: Optional[str] = None
+    difficulty: str = "medium"
 
 class QuestionResponse(BaseModel):
     session_id: str
@@ -98,7 +99,8 @@ class QuestionResponse(BaseModel):
 
 class PracticeStartRequest(BaseModel):
     topic: str
-    num_questions: int = 15
+    num_questions: int = 100
+    difficulty: str = "medium"
 
 class AnswerRequest(BaseModel):
     selected_option: int
@@ -164,7 +166,7 @@ def build_practice_plan(topic: str, num_questions: int):
     return plan
 
 
-async def generate_question(topic: str, subtopic: str, previous_questions: list = None):
+async def generate_question(topic: str, subtopic: str, previous_questions: list = None, difficulty: str = "medium"):
     """Generate a question using Gemini 3 Flash."""
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -177,10 +179,17 @@ async def generate_question(topic: str, subtopic: str, previous_questions: list 
         recent = previous_questions[-3:]
         avoid_text = "\n\nAvoid repeating these recent questions:\n" + "\n".join([f"- {q}" for q in recent])
 
+    difficulty_guide = {
+        "medium": "Medium difficulty: Standard Year 7 curriculum level. Straightforward questions requiring 1-2 steps to solve.",
+        "hard": "Hard difficulty: Challenging questions at the upper end of Year 7 ability. Require multi-step reasoning, combining concepts, or applying knowledge in unfamiliar contexts. Include more complex numbers, word problems with extra information, or problems that test deeper understanding."
+    }
+    diff_text = difficulty_guide.get(difficulty, difficulty_guide["medium"])
+
     prompt = f"""Generate a NAPLAN-style multiple choice maths question for Year 7 students.
 
 Topic: {topic}
 Subtopic: {subtopic}
+Difficulty: {diff_text}
 {avoid_text}
 
 Requirements:
@@ -360,7 +369,8 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
         previous_questions = [a.get("question_text", "") for a in session.get("answers", [])]
         previous_questions.append(question_data.get("question", ""))
         next_question_data = await generate_question(
-            next_plan["topic"], next_plan["subtopic"], previous_questions
+            next_plan["topic"], next_plan["subtopic"], previous_questions,
+            difficulty=session.get("difficulty", "medium")
         )
         await db.exam_sessions.update_one(
             {"id": session_id},
@@ -503,6 +513,8 @@ async def start_practice(req: PracticeStartRequest):
     """Start a topic-specific practice session."""
     if req.topic not in TOPIC_DISTRIBUTION:
         raise HTTPException(status_code=400, detail=f"Unknown topic: {req.topic}")
+    if req.difficulty not in ("medium", "hard"):
+        raise HTTPException(status_code=400, detail="Difficulty must be 'medium' or 'hard'")
 
     num_q = min(max(req.num_questions, 5), 100)
     question_plan = build_practice_plan(req.topic, num_q)
@@ -510,13 +522,14 @@ async def start_practice(req: PracticeStartRequest):
         question_plan=question_plan,
         total_questions=num_q,
         exam_type="practice",
-        topic_filter=req.topic
+        topic_filter=req.topic,
+        difficulty=req.difficulty
     )
     session_dict = session.model_dump()
     await db.exam_sessions.insert_one(session_dict)
 
     first_plan = question_plan[0]
-    question_data = await generate_question(first_plan["topic"], first_plan["subtopic"])
+    question_data = await generate_question(first_plan["topic"], first_plan["subtopic"], difficulty=req.difficulty)
 
     await db.exam_sessions.update_one(
         {"id": session.id},

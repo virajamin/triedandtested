@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart, Clock, Play, Loader2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart, Clock, Play, Loader2, Flame, Zap, X } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
 
@@ -41,6 +41,7 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [practiceLoading, setPracticeLoading] = useState(null);
+  const [selectedTopic, setSelectedTopic] = useState(null);
 
   const startExam = async () => {
     setLoading(true);
@@ -53,12 +54,20 @@ export default function LandingPage() {
     }
   };
 
-  const startPractice = async (topicName) => {
+  const openDifficultyPicker = (topicName) => {
+    setSelectedTopic(topicName);
+  };
+
+  const startPractice = async (difficulty) => {
+    if (!selectedTopic) return;
+    const topicName = selectedTopic;
+    setSelectedTopic(null);
     setPracticeLoading(topicName);
     try {
       const res = await axios.post(`${API}/exam/start-practice`, {
         topic: topicName,
         num_questions: 100,
+        difficulty,
       });
       navigate(`/exam/${res.data.session_id}`, { state: { question: res.data } });
     } catch (err) {
@@ -231,7 +240,7 @@ export default function LandingPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.8 + i * 0.1 }}
-                onClick={() => startPractice(topic.name)}
+                onClick={() => openDifficultyPicker(topic.name)}
                 disabled={practiceLoading !== null}
                 className="neo-card neo-card-hover p-6 text-left flex items-center gap-4 w-full"
                 data-testid={`practice-btn-${i}`}
@@ -261,6 +270,82 @@ export default function LandingPage() {
           </div>
         </motion.div>
       </div>
+
+      {/* Difficulty Picker Modal */}
+      <AnimatePresence>
+        {selectedTopic && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4"
+            onClick={() => setSelectedTopic(null)}
+            data-testid="difficulty-modal-overlay"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              className="neo-card p-8 max-w-md w-full relative"
+              onClick={(e) => e.stopPropagation()}
+              data-testid="difficulty-modal"
+            >
+              <button
+                onClick={() => setSelectedTopic(null)}
+                className="absolute top-4 right-4 w-8 h-8 rounded-full border-2 border-black flex items-center justify-center hover:bg-gray-100 transition-colors"
+                data-testid="difficulty-modal-close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <h3
+                className="text-xl font-bold mb-1"
+                style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+              >
+                Choose Difficulty
+              </h3>
+              <p className="text-sm text-gray-500 mb-6">
+                {selectedTopic} — 100 questions
+              </p>
+
+              <div className="space-y-3">
+                <button
+                  onClick={() => startPractice("medium")}
+                  className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
+                  data-testid="difficulty-medium-btn"
+                >
+                  <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#eef2ff] flex-shrink-0">
+                    <Zap className="w-6 h-6 text-[#4f46e5]" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                      Medium
+                    </p>
+                    <p className="text-xs text-gray-500">Standard Year 7 level, 1-2 step problems</p>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => startPractice("hard")}
+                  className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
+                  data-testid="difficulty-hard-btn"
+                >
+                  <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#fef2f2] flex-shrink-0">
+                    <Flame className="w-6 h-6 text-[#ef4444]" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                      Hard
+                    </p>
+                    <p className="text-xs text-gray-500">Multi-step reasoning, complex word problems</p>
+                  </div>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Footer */}
       <div className="border-t-2 border-black bg-white">
