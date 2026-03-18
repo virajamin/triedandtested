@@ -58,7 +58,7 @@ export default function LandingPage() {
     try {
       const res = await axios.post(`${API}/exam/start-practice`, {
         topic: topicName,
-        num_questions: 15,
+        num_questions: 100,
       });
       navigate(`/exam/${res.data.session_id}`, { state: { question: res.data } });
     } catch (err) {
@@ -220,7 +220,7 @@ export default function LandingPage() {
               Practice by Topic
             </h2>
             <p className="text-gray-600 mt-2 text-base md:text-lg">
-              Focus on a specific area with 15 targeted questions per topic
+              Focus on a specific area with 100 targeted questions per topic
             </p>
           </div>
 
@@ -247,7 +247,7 @@ export default function LandingPage() {
                   <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
                     {topic.name}
                   </p>
-                  <p className="text-xs text-gray-500">15 practice questions</p>
+                  <p className="text-xs text-gray-500">100 practice questions</p>
                 </div>
                 <div className="flex-shrink-0">
                   {practiceLoading === topic.name ? (

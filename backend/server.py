@@ -504,7 +504,7 @@ async def start_practice(req: PracticeStartRequest):
     if req.topic not in TOPIC_DISTRIBUTION:
         raise HTTPException(status_code=400, detail=f"Unknown topic: {req.topic}")
 
-    num_q = min(max(req.num_questions, 5), 30)
+    num_q = min(max(req.num_questions, 5), 100)
     question_plan = build_practice_plan(req.topic, num_q)
     session = ExamSession(
         question_plan=question_plan,
