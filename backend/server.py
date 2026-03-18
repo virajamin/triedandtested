@@ -13,6 +13,7 @@ from typing import List, Optional
 import uuid
 from datetime import datetime, timezone
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+from question_bank import NAPLAN_QUESTION_BANK
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -261,6 +262,51 @@ def generate_fallback_question(topic: str, subtopic: str):
     return fallbacks.get(topic, fallbacks["Number & Algebra"])
 
 
+async def get_question_from_bank(topic: str, subtopic: str, used_questions: list = None):
+    """Get a random question from the NAPLAN question bank stored in MongoDB."""
+    query = {"topic": topic}
+    # Try exact subtopic match first, fall back to topic-only
+    if subtopic:
+        exact_query = {"topic": topic, "subtopic": subtopic}
+        count = await db.question_bank.count_documents(exact_query)
+        if count > 0:
+            query = exact_query
+
+    # Exclude already-used questions
+    if used_questions and len(used_questions) > 0:
+        query["question"] = {"$nin": used_questions}
+
+    # Get count and pick random
+    count = await db.question_bank.count_documents(query)
+    if count == 0:
+        # If all questions used for this subtopic, broaden to topic
+        query = {"topic": topic}
+        if used_questions:
+            query["question"] = {"$nin": used_questions}
+        count = await db.question_bank.count_documents(query)
+        if count == 0:
+            # All questions exhausted, reset exclusions
+            query = {"topic": topic}
+            count = await db.question_bank.count_documents(query)
+
+    if count == 0:
+        return None
+
+    skip = random.randint(0, count - 1)
+    cursor = db.question_bank.find(query, {"_id": 0}).skip(skip).limit(1)
+    doc = await cursor.to_list(length=1)
+    if not doc:
+        return None
+
+    q = doc[0]
+    return {
+        "question": q["question"],
+        "options": q["options"],
+        "correct_answer": q["correct_answer"],
+        "explanation": q["explanation"]
+    }
+
+
 @api_router.get("/")
 async def root():
     return {"message": "NAPLAN Year 7 Maths Exam API"}
@@ -368,10 +414,23 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
         next_plan = session["question_plan"][current_q]
         previous_questions = [a.get("question_text", "") for a in session.get("answers", [])]
         previous_questions.append(question_data.get("question", ""))
-        next_question_data = await generate_question(
-            next_plan["topic"], next_plan["subtopic"], previous_questions,
-            difficulty=session.get("difficulty", "medium")
-        )
+
+        difficulty = session.get("difficulty", "medium")
+        if difficulty == "medium":
+            # Use question bank for medium difficulty
+            next_question_data = await get_question_from_bank(
+                next_plan["topic"], next_plan["subtopic"], previous_questions
+            )
+            if not next_question_data:
+                # Fallback to AI if bank exhausted
+                next_question_data = await generate_question(
+                    next_plan["topic"], next_plan["subtopic"], previous_questions, difficulty="medium"
+                )
+        else:
+            # Use AI for hard difficulty
+            next_question_data = await generate_question(
+                next_plan["topic"], next_plan["subtopic"], previous_questions, difficulty=difficulty
+            )
         await db.exam_sessions.update_one(
             {"id": session_id},
             {"$set": {
@@ -529,7 +588,12 @@ async def start_practice(req: PracticeStartRequest):
     await db.exam_sessions.insert_one(session_dict)
 
     first_plan = question_plan[0]
-    question_data = await generate_question(first_plan["topic"], first_plan["subtopic"], difficulty=req.difficulty)
+    if req.difficulty == "medium":
+        question_data = await get_question_from_bank(first_plan["topic"], first_plan["subtopic"])
+        if not question_data:
+            question_data = await generate_question(first_plan["topic"], first_plan["subtopic"], difficulty="medium")
+    else:
+        question_data = await generate_question(first_plan["topic"], first_plan["subtopic"], difficulty=req.difficulty)
 
     await db.exam_sessions.update_one(
         {"id": session.id},
@@ -553,6 +617,33 @@ async def start_practice(req: PracticeStartRequest):
     )
 
 
+@api_router.get("/question-bank/stats")
+async def question_bank_stats():
+    """Get statistics about the question bank."""
+    pipeline = [
+        {"$group": {"_id": {"topic": "$topic", "year": "$year"}, "count": {"$sum": 1}}},
+        {"$sort": {"_id.year": 1}}
+    ]
+    results = await db.question_bank.aggregate(pipeline).to_list(length=100)
+    total = await db.question_bank.count_documents({})
+
+    by_year = {}
+    by_topic = {}
+    for r in results:
+        year = r["_id"]["year"]
+        topic = r["_id"]["topic"]
+        count = r["count"]
+        by_year[year] = by_year.get(year, 0) + count
+        by_topic[topic] = by_topic.get(topic, 0) + count
+
+    return {
+        "total_questions": total,
+        "by_year": by_year,
+        "by_topic": by_topic,
+        "years_covered": sorted(by_year.keys())
+    }
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -568,6 +659,21 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+@app.on_event("startup")
+async def seed_question_bank():
+    """Seed the question bank collection on startup if empty."""
+    count = await db.question_bank.count_documents({})
+    if count == 0:
+        logger.info(f"Seeding question bank with {len(NAPLAN_QUESTION_BANK)} questions...")
+        await db.question_bank.insert_many(
+            [{**q, "difficulty": "medium"} for q in NAPLAN_QUESTION_BANK]
+        )
+        await db.question_bank.create_index([("topic", 1), ("subtopic", 1)])
+        logger.info("Question bank seeded successfully.")
+    else:
+        logger.info(f"Question bank already has {count} questions.")
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

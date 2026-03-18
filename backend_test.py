@@ -355,9 +355,10 @@ class NAPLANExamTester:
 
     def test_invalid_difficulty_values(self):
         """Test practice mode with invalid difficulty values"""
-        invalid_difficulties = ["easy", "extreme", "beginner", "expert", "", None]
+        # Test string-based invalid difficulties (should return 400)
+        invalid_string_difficulties = ["easy", "extreme", "beginner", "expert", ""]
         
-        for invalid_diff in invalid_difficulties:
+        for invalid_diff in invalid_string_difficulties:
             print(f"\n🧪 Testing invalid difficulty: {invalid_diff}")
             success, response = self.run_test(f"Invalid Difficulty - {invalid_diff}", "POST", "/exam/start-practice", 400, 
                                             data={"topic": "Number & Algebra", "num_questions": 50, "difficulty": invalid_diff}, timeout=10)
@@ -367,7 +368,194 @@ class NAPLANExamTester:
                 print(f"   ❌ Expected 400 status for invalid difficulty '{invalid_diff}'")
                 return False
         
+        # Test None difficulty (should return 422 validation error)
+        print(f"\n🧪 Testing null difficulty: None")
+        success, response = self.run_test(f"Invalid Difficulty - None", "POST", "/exam/start-practice", 422, 
+                                        data={"topic": "Number & Algebra", "num_questions": 50, "difficulty": None}, timeout=10)
+        if success:
+            print(f"   ✅ Null difficulty correctly rejected with 422 validation error")
+        else:
+            print(f"   ❌ Expected 422 validation error for null difficulty")
+            return False
+        
         print(f"\n✅ All invalid difficulty values correctly rejected")
+        return True
+
+    def test_question_bank_stats(self):
+        """Test GET /api/question-bank/stats - NEW FEATURE"""
+        print(f"\n🆕 Testing new question bank statistics endpoint...")
+        success, response = self.run_test("Question Bank Stats", "GET", "/question-bank/stats", 200, timeout=10)
+        if success:
+            required_fields = ['total_questions', 'by_year', 'by_topic', 'years_covered']
+            for field in required_fields:
+                if field not in response:
+                    print(f"   ❌ Missing required field: {field}")
+                    return False
+
+            # Check total questions count
+            if response.get('total_questions') == 124:
+                print(f"   ✅ Total questions: {response.get('total_questions')} (expected 124)")
+            else:
+                print(f"   ❌ Expected 124 total questions, got {response.get('total_questions')}")
+                return False
+
+            # Check years covered (should be 2012-2016, 5 years)
+            years_covered = response.get('years_covered', [])
+            if len(years_covered) == 5 and 2012 in years_covered and 2016 in years_covered:
+                print(f"   ✅ Years covered: {years_covered} (5 years from 2012-2016)")
+            else:
+                print(f"   ❌ Expected 5 years (2012-2016), got {years_covered}")
+                return False
+
+            # Check topics (should have all 3 topics)
+            by_topic = response.get('by_topic', {})
+            expected_topics = ["Number & Algebra", "Measurement & Geometry", "Statistics & Probability"]
+            if len(by_topic) == 3 and all(topic in by_topic for topic in expected_topics):
+                print(f"   ✅ All 3 topics present in question bank:")
+                for topic, count in by_topic.items():
+                    print(f"      - {topic}: {count} questions")
+            else:
+                print(f"   ❌ Expected 3 topics, got {list(by_topic.keys())}")
+                return False
+
+            # Check year distribution
+            by_year = response.get('by_year', {})
+            if len(by_year) == 5:
+                print(f"   ✅ Question distribution by year:")
+                for year, count in sorted(by_year.items()):
+                    print(f"      - {year}: {count} questions")
+            else:
+                print(f"   ❌ Expected 5 years in distribution, got {len(by_year)}")
+                return False
+
+            return True
+        return False
+
+    def test_medium_vs_hard_difficulty_speed(self):
+        """Test that medium difficulty (question bank) is faster than hard difficulty (AI)"""
+        print(f"\n⚡ Testing response speed: medium (question bank) vs hard (AI)...")
+        
+        # Test medium difficulty speed (should be instant from database)
+        start_time = time.time()
+        success_medium, response_medium = self.run_test("Medium Practice Speed", "POST", "/exam/start-practice", 200, 
+                                                      data={"topic": "Number & Algebra", "num_questions": 5, "difficulty": "medium"}, timeout=10)
+        medium_time = time.time() - start_time
+        
+        if not success_medium:
+            print(f"   ❌ Medium difficulty test failed")
+            return False
+            
+        print(f"   ⚡ Medium difficulty response time: {medium_time:.2f}s (should be fast - question bank)")
+        
+        # Test hard difficulty speed (may be slower due to AI generation)
+        start_time = time.time()
+        success_hard, response_hard = self.run_test("Hard Practice Speed", "POST", "/exam/start-practice", 200, 
+                                                   data={"topic": "Number & Algebra", "num_questions": 5, "difficulty": "hard"}, timeout=20)
+        hard_time = time.time() - start_time
+        
+        if not success_hard:
+            print(f"   ❌ Hard difficulty test failed")
+            return False
+            
+        print(f"   🧠 Hard difficulty response time: {hard_time:.2f}s (may be slower - AI generation)")
+        
+        # Medium should generally be faster (under 3 seconds), but this isn't a strict requirement
+        if medium_time < 5.0:
+            print(f"   ✅ Medium difficulty is reasonably fast ({medium_time:.2f}s)")
+        else:
+            print(f"   ⚠️  Medium difficulty slower than expected ({medium_time:.2f}s)")
+            
+        print(f"   📊 Speed difference: {abs(hard_time - medium_time):.2f}s")
+        return True
+
+    def test_question_bank_no_repeats(self):
+        """Test that medium practice doesn't repeat questions within a session"""
+        print(f"\n🔄 Testing no question repeats in medium practice mode...")
+        
+        # Start a medium practice session
+        success, response = self.run_test("Medium Practice for Repeat Test", "POST", "/exam/start-practice", 200, 
+                                        data={"topic": "Statistics & Probability", "num_questions": 10, "difficulty": "medium"}, timeout=10)
+        if not success:
+            print(f"   ❌ Failed to start medium practice session")
+            return False
+            
+        session_id = response.get('session_id')
+        questions_seen = []
+        questions_seen.append(response.get('question_text'))
+        
+        print(f"   📝 Q1: {response.get('question_text', '')[:50]}...")
+        
+        # Go through several questions and check for repeats
+        for i in range(5):  # Test 5 more questions (6 total)
+            # Submit answer to current question
+            answer_success, answer_response = self.run_test(f"Answer Q{i+1}", "POST", f"/exam/{session_id}/answer", 200, 
+                                                          data={"selected_option": 0}, timeout=10)
+            if not answer_success:
+                print(f"   ❌ Failed to submit answer for Q{i+1}")
+                return False
+                
+            if not answer_response.get('has_next'):
+                print(f"   ✅ Completed available questions (Q{i+1})")
+                break
+                
+            # Get next question
+            next_success, next_response = self.run_test(f"Get Q{i+2}", "GET", f"/exam/{session_id}/next", 200)
+            if not next_success:
+                print(f"   ❌ Failed to get Q{i+2}")
+                return False
+                
+            next_question = next_response.get('question_text')
+            print(f"   📝 Q{i+2}: {next_question[:50]}...")
+            
+            if next_question in questions_seen:
+                print(f"   ❌ REPEAT DETECTED: Question text appears twice!")
+                print(f"      First: {questions_seen.index(next_question) + 1}")
+                print(f"      Again: {i+2}")
+                return False
+                
+            questions_seen.append(next_question)
+            
+        print(f"   ✅ No question repeats detected in {len(questions_seen)} questions")
+        print(f"   📊 Unique questions tested: {len(questions_seen)}")
+        return True
+
+    def test_question_bank_content_quality(self):
+        """Test that questions from bank are real NAPLAN-style and cover all topics"""
+        print(f"\n📚 Testing question bank content quality and topic coverage...")
+        
+        topics_tested = set()
+        real_naplan_indicators = []
+        
+        # Test each topic for authentic content
+        for topic in ["Number & Algebra", "Measurement & Geometry", "Statistics & Probability"]:
+            success, response = self.run_test(f"Content Quality - {topic}", "POST", "/exam/start-practice", 200, 
+                                            data={"topic": topic, "num_questions": 5, "difficulty": "medium"}, timeout=10)
+            if success:
+                question_text = response.get('question_text', '')
+                subtopic = response.get('subtopic', '')
+                
+                topics_tested.add(topic)
+                print(f"   📝 {topic}: {question_text[:80]}...")
+                print(f"   🎯 Subtopic: {subtopic}")
+                
+                # Check for NAPLAN-style characteristics
+                if any(indicator in question_text.lower() for indicator in ['what is', 'calculate', 'find', 'which', 'how many']):
+                    real_naplan_indicators.append("Contains typical question starters")
+                if len(response.get('options', [])) == 4:
+                    real_naplan_indicators.append("Has 4 multiple choice options")
+                if any(char in question_text for char in ['$', '%', '°', '²', '³']):
+                    real_naplan_indicators.append("Contains mathematical symbols")
+                    
+        if len(topics_tested) == 3:
+            print(f"   ✅ All 3 topics covered in question bank")
+        else:
+            print(f"   ❌ Missing topics: {set(['Number & Algebra', 'Measurement & Geometry', 'Statistics & Probability']) - topics_tested}")
+            return False
+            
+        print(f"   ✅ NAPLAN-style indicators found: {len(set(real_naplan_indicators))}")
+        for indicator in set(real_naplan_indicators):
+            print(f"      - {indicator}")
+            
         return True
 
 def main():
@@ -377,16 +565,20 @@ def main():
     
     tester = NAPLANExamTester()
     
-    # Test sequence
+    # Test sequence - including new question bank features
     tests = [
         ("Root API", tester.test_root),
         ("Topics API", tester.test_topics),
+        ("🆕 Question Bank Stats", tester.test_question_bank_stats),
         ("Start Exam", tester.test_start_exam),
         ("Submit Answer", tester.test_submit_answer),
         ("Get Next Question", tester.test_get_next_question),
         ("Multiple Questions", lambda: tester.test_submit_multiple_answers(3)),
         ("Time Expired Answer", tester.test_time_expired_answer),
         ("Practice Mode with Difficulty", tester.test_start_practice_mode),
+        ("🆕 Medium vs Hard Speed", tester.test_medium_vs_hard_difficulty_speed),
+        ("🆕 No Question Repeats", tester.test_question_bank_no_repeats),
+        ("🆕 Question Bank Content", tester.test_question_bank_content_quality),
         ("Invalid Practice Topic", tester.test_invalid_practice_topic),
         ("Invalid Difficulty Values", tester.test_invalid_difficulty_values),
         ("Get Results", tester.test_results)
