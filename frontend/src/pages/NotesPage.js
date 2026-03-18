@@ -157,11 +157,7 @@ export default function NotesPage() {
   };
 
   const collapseAll = () => {
-    const cleared = {};
-    NOTES_DATA[activeTopic].subtopics.forEach((_, i) => {
-      cleared[`${activeTopic}-${i}`] = false;
-    });
-    setOpenSubtopics((prev) => ({ ...prev, ...cleared }));
+    setOpenSubtopics({});
   };
 
   const currentTopic = NOTES_DATA[activeTopic];
