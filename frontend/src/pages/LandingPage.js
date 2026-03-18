@@ -271,6 +271,44 @@ export default function LandingPage() {
         </motion.div>
       </div>
 
+      {/* Revision Notes Banner */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.9 }}
+          className="neo-card neo-card-hover p-8 flex flex-col md:flex-row items-center gap-6 cursor-pointer"
+          onClick={() => navigate("/notes")}
+          data-testid="revision-notes-banner"
+        >
+          <div
+            className="w-16 h-16 rounded-xl border-2 border-black flex items-center justify-center flex-shrink-0"
+            style={{ backgroundColor: "#fef2f2" }}
+          >
+            <BookOpen className="w-8 h-8 text-[#ef4444]" />
+          </div>
+          <div className="flex-1 text-center md:text-left">
+            <h3
+              className="font-bold text-xl mb-1"
+              style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+            >
+              Revision Notes
+            </h3>
+            <p className="text-sm text-gray-600">
+              Need to revise before your exam? Browse complete notes with key points, formulas, and worked examples for every Year 7 maths topic.
+            </p>
+          </div>
+          <button
+            className="neo-btn-primary text-sm px-6 py-3 inline-flex items-center gap-2 flex-shrink-0"
+            onClick={(e) => { e.stopPropagation(); navigate("/notes"); }}
+            data-testid="revision-notes-btn"
+          >
+            <BookOpen className="w-4 h-4" />
+            View Notes
+          </button>
+        </motion.div>
+      </div>
+
       {/* Difficulty Picker Modal */}
       <AnimatePresence>
         {selectedTopic && (
