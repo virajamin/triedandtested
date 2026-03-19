@@ -87,6 +87,7 @@ class ExamSession(BaseModel):
     exam_type: str = "full"
     topic_filter: Optional[str] = None
     difficulty: str = "medium"
+    year_filter: Optional[int] = None
 
 class QuestionResponse(BaseModel):
     session_id: str
@@ -102,6 +103,7 @@ class PracticeStartRequest(BaseModel):
     topic: str
     num_questions: int = 100
     difficulty: str = "medium"
+    year: Optional[int] = None
 
 class AnswerRequest(BaseModel):
     selected_option: int
@@ -262,12 +264,15 @@ def generate_fallback_question(topic: str, subtopic: str):
     return fallbacks.get(topic, fallbacks["Number & Algebra"])
 
 
-async def get_question_from_bank(topic: str, subtopic: str, used_questions: list = None):
+async def get_question_from_bank(topic: str, subtopic: str, used_questions: list = None, year: int = None):
     """Get a random question from the NAPLAN question bank stored in MongoDB."""
     query = {"topic": topic}
+    if year:
+        query["year"] = year
+
     # Try exact subtopic match first, fall back to topic-only
     if subtopic:
-        exact_query = {"topic": topic, "subtopic": subtopic}
+        exact_query = {**query, "subtopic": subtopic}
         count = await db.question_bank.count_documents(exact_query)
         if count > 0:
             query = exact_query
@@ -281,9 +286,17 @@ async def get_question_from_bank(topic: str, subtopic: str, used_questions: list
     if count == 0:
         # If all questions used for this subtopic, broaden to topic
         query = {"topic": topic}
+        if year:
+            query["year"] = year
         if used_questions:
             query["question"] = {"$nin": used_questions}
         count = await db.question_bank.count_documents(query)
+        if count == 0:
+            # All questions for this year exhausted, try without year filter
+            query = {"topic": topic}
+            if used_questions:
+                query["question"] = {"$nin": used_questions}
+            count = await db.question_bank.count_documents(query)
         if count == 0:
             # All questions exhausted, reset exclusions
             query = {"topic": topic}
@@ -418,8 +431,9 @@ async def submit_answer(session_id: str, answer: AnswerRequest):
         difficulty = session.get("difficulty", "medium")
         if difficulty == "medium":
             # Use question bank for medium difficulty
+            year_filter = session.get("year_filter")
             next_question_data = await get_question_from_bank(
-                next_plan["topic"], next_plan["subtopic"], previous_questions
+                next_plan["topic"], next_plan["subtopic"], previous_questions, year=year_filter
             )
             if not next_question_data:
                 # Fallback to AI if bank exhausted
@@ -582,14 +596,15 @@ async def start_practice(req: PracticeStartRequest):
         total_questions=num_q,
         exam_type="practice",
         topic_filter=req.topic,
-        difficulty=req.difficulty
+        difficulty=req.difficulty,
+        year_filter=req.year
     )
     session_dict = session.model_dump()
     await db.exam_sessions.insert_one(session_dict)
 
     first_plan = question_plan[0]
     if req.difficulty == "medium":
-        question_data = await get_question_from_bank(first_plan["topic"], first_plan["subtopic"])
+        question_data = await get_question_from_bank(first_plan["topic"], first_plan["subtopic"], year=req.year)
         if not question_data:
             question_data = await generate_question(first_plan["topic"], first_plan["subtopic"], difficulty="medium")
     else:

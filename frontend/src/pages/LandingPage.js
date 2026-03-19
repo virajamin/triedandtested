@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart, Clock, Play, Loader2, Flame, Zap, X } from "lucide-react";
+import { BookOpen, Brain, BarChart3, Target, ArrowRight, Sparkles, Calculator, Ruler, PieChart, Clock, Play, Loader2, Flame, Zap, X, Calendar, ChevronRight } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
 
@@ -42,6 +42,8 @@ export default function LandingPage() {
   const [loading, setLoading] = useState(false);
   const [practiceLoading, setPracticeLoading] = useState(null);
   const [selectedTopic, setSelectedTopic] = useState(null);
+  const [selectedYear, setSelectedYear] = useState(null);
+  const [modalStep, setModalStep] = useState("difficulty"); // "difficulty" | "year"
 
   const startExam = async () => {
     setLoading(true);
@@ -56,19 +58,32 @@ export default function LandingPage() {
 
   const openDifficultyPicker = (topicName) => {
     setSelectedTopic(topicName);
+    setSelectedYear(null);
+    setModalStep("difficulty");
   };
 
-  const startPractice = async (difficulty) => {
+  const selectDifficulty = (difficulty) => {
+    if (difficulty === "medium") {
+      setModalStep("year");
+    } else {
+      startPractice("hard", null);
+    }
+  };
+
+  const startPractice = async (difficulty, year) => {
     if (!selectedTopic) return;
     const topicName = selectedTopic;
     setSelectedTopic(null);
+    setModalStep("difficulty");
     setPracticeLoading(topicName);
     try {
-      const res = await axios.post(`${API}/exam/start-practice`, {
+      const payload = {
         topic: topicName,
         num_questions: 100,
         difficulty,
-      });
+      };
+      if (year) payload.year = year;
+      const res = await axios.post(`${API}/exam/start-practice`, payload);
       navigate(`/exam/${res.data.session_id}`, { state: { question: res.data } });
     } catch (err) {
       toast.error("Failed to start practice. Please try again.");
@@ -309,7 +324,7 @@ export default function LandingPage() {
         </motion.div>
       </div>
 
-      {/* Difficulty Picker Modal */}
+      {/* Difficulty & Year Picker Modal */}
       <AnimatePresence>
         {selectedTopic && (
           <motion.div
@@ -337,49 +352,125 @@ export default function LandingPage() {
                 <X className="w-4 h-4" />
               </button>
 
-              <h3
-                className="text-xl font-bold mb-1"
-                style={{ fontFamily: "'Space Grotesk', sans-serif" }}
-              >
-                Choose Difficulty
-              </h3>
-              <p className="text-sm text-gray-500 mb-6">
-                {selectedTopic} — 100 questions
-              </p>
-
-              <div className="space-y-3">
-                <button
-                  onClick={() => startPractice("medium")}
-                  className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
-                  data-testid="difficulty-medium-btn"
-                >
-                  <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#eef2ff] flex-shrink-0">
-                    <Zap className="w-6 h-6 text-[#4f46e5]" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                      Medium
+              <AnimatePresence mode="wait">
+                {modalStep === "difficulty" ? (
+                  <motion.div
+                    key="difficulty"
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -20 }}
+                  >
+                    <h3
+                      className="text-xl font-bold mb-1"
+                      style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+                    >
+                      Choose Difficulty
+                    </h3>
+                    <p className="text-sm text-gray-500 mb-6">
+                      {selectedTopic} — 100 questions
                     </p>
-                    <p className="text-xs text-gray-500">Standard Year 7 level, 1-2 step problems</p>
-                  </div>
-                </button>
 
-                <button
-                  onClick={() => startPractice("hard")}
-                  className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
-                  data-testid="difficulty-hard-btn"
-                >
-                  <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#fef2f2] flex-shrink-0">
-                    <Flame className="w-6 h-6 text-[#ef4444]" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                      Hard
+                    <div className="space-y-3">
+                      <button
+                        onClick={() => selectDifficulty("medium")}
+                        className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
+                        data-testid="difficulty-medium-btn"
+                      >
+                        <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#eef2ff] flex-shrink-0">
+                          <Zap className="w-6 h-6 text-[#4f46e5]" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                            Medium
+                          </p>
+                          <p className="text-xs text-gray-500">Real NAPLAN past paper questions (2012-2016)</p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
+                      </button>
+
+                      <button
+                        onClick={() => selectDifficulty("hard")}
+                        className="w-full neo-card neo-card-hover p-5 flex items-center gap-4 text-left"
+                        data-testid="difficulty-hard-btn"
+                      >
+                        <div className="w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center bg-[#fef2f2] flex-shrink-0">
+                          <Flame className="w-6 h-6 text-[#ef4444]" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-bold text-base" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                            Hard
+                          </p>
+                          <p className="text-xs text-gray-500">AI-generated multi-step reasoning problems</p>
+                        </div>
+                      </button>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="year"
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                  >
+                    <button
+                      onClick={() => setModalStep("difficulty")}
+                      className="text-sm text-[#4f46e5] font-bold mb-3 flex items-center gap-1 hover:underline"
+                      data-testid="back-to-difficulty"
+                    >
+                      <ChevronRight className="w-4 h-4 rotate-180" />
+                      Back
+                    </button>
+                    <h3
+                      className="text-xl font-bold mb-1"
+                      style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+                    >
+                      Select Exam Year
+                    </h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                      {selectedTopic} — Medium difficulty
                     </p>
-                    <p className="text-xs text-gray-500">Multi-step reasoning, complex word problems</p>
-                  </div>
-                </button>
-              </div>
+
+                    <div className="space-y-2 mb-4">
+                      <button
+                        onClick={() => startPractice("medium", null)}
+                        className={`w-full p-4 rounded-xl border-2 border-black flex items-center gap-3 text-left transition-all hover:bg-gray-50 ${
+                          !selectedYear ? "shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] bg-[#eef2ff]" : ""
+                        }`}
+                        data-testid="year-all-btn"
+                      >
+                        <div className="w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center bg-[#fde68a] flex-shrink-0">
+                          <Sparkles className="w-5 h-5 text-black" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-sm" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                            All Years (2012-2016)
+                          </p>
+                          <p className="text-xs text-gray-500">Mix of questions from all past papers</p>
+                        </div>
+                      </button>
+
+                      {[2012, 2013, 2014, 2015, 2016].map((yr) => (
+                        <button
+                          key={yr}
+                          onClick={() => startPractice("medium", yr)}
+                          className="w-full p-4 rounded-xl border-2 border-black flex items-center gap-3 text-left transition-all hover:bg-gray-50"
+                          data-testid={`year-${yr}-btn`}
+                        >
+                          <div className="w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center bg-white flex-shrink-0">
+                            <Calendar className="w-5 h-5 text-[#4f46e5]" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-sm" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                              NAPLAN {yr}
+                            </p>
+                            <p className="text-xs text-gray-500">Year 7 past paper questions</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           </motion.div>
         )}
